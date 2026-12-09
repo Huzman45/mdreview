@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import diff, notify, render, store
+from . import diff, notify, render, rendered_diff, store
 from .api import get_conn, get_settings
 from .config import Settings
 from .models import ReviewStatus
@@ -303,6 +303,34 @@ def document_diff(slug: str, a: int, b: int, request: Request, conn: Conn) -> HT
             "view": "diff",
             "diff": diff.compare(old.content, new.content),
             "has_diagrams": False,
+        },
+    )
+
+
+@router.get("/d/{slug}/diff/{a}/{b}/rendered", response_class=HTMLResponse)
+def document_rendered_diff(
+    slug: str, a: int, b: int, request: Request, conn: Conn
+) -> HTMLResponse:
+    """The same changes, rendered: changed blocks marked among unchanged prose.
+
+    Read-only, like the line diff it sits beside. Blocks are matched by position
+    in the line diff, so a moved block reads as a removal plus an addition.
+    """
+    document = _require_document(conn, slug)
+    old = _require_version(conn, document, a)
+    new = _require_version(conn, document, b)
+
+    comparison = rendered_diff.compare(old.content, new.content)
+    return templates.TemplateResponse(
+        request,
+        "rendered_diff.html",
+        {
+            "document": document,
+            "old_version": old,
+            "version": new,
+            "view": "diff",
+            "diff": comparison,
+            "has_diagrams": comparison.has_diagrams,
         },
     )
 

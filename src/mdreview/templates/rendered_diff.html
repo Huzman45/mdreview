@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ document.title }} v{{ old_version.n }}→v{{ version.n }} rendered changes — mdreview{% endblock %}
+
+{% block masthead %}
+  <span class="masthead-sep">/</span>
+  <span class="masthead-path" title="{{ document.project_path }}">{{ document.project_path | display_path }}</span>
+{% endblock %}
+
+{% block masthead_status %}
+  <span class="rule rule-{{ version.status.value }}">{{ version.status.value|replace("_"," ") }}</span>
+{% endblock %}
+
+{% block content %}
+<article class="sheet">
+  <div class="colophon">
+    <span>Comparing version {{ old_version.n }} with {{ version.n }}</span>
+    {% if not diff.is_empty %}
+      <span class="colophon-dot">·</span>
+      <span class="diffstat"><span class="added">+{{ diff.added }}</span> <span class="removed">−{{ diff.removed }}</span></span>
+    {% endif %}
+    <span class="colophon-links">
+      <a href="{{ prefix }}/d/{{ document.slug }}/v/{{ version.n }}">rendered</a>
+      <a href="{{ prefix }}/d/{{ document.slug }}/diff/{{ old_version.n }}/{{ version.n }}">changes</a>
+      <span class="current">rendered changes</span>
+    </span>
+  </div>
+
+  {% if diff.is_empty %}
+    <p class="diff-empty">Nothing changed between version {{ old_version.n }} and {{ version.n }}.</p>
+  {% else %}
+    {#
+      Each row is render.py's HTML for one top-level block. It is safe for the
+      same reason document.html is: the renderer parses with html=False and
+      filters link targets, so untrusted markup is emitted as text.
+    #}
+    <div class="prose rdiff">
+      {% for row in diff.rows %}
+        <div class="rdiff-row rdiff-{{ row.kind.value }}">
+          <span class="rdiff-marker" aria-hidden="true">{{ row.marker }}</span>
+          <div class="rdiff-body">{{ row.html|safe }}</div>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+</article>
+{% endblock %}
