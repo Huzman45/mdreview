@@ -343,3 +343,10 @@ def test_markup_in_diagram_source_is_escaped() -> None:
     html = render.render('```mermaid\nA["<script>alert(1)</script>"]\n```\n').html
     assert "<script>alert(1)</script>" not in html
     assert "&lt;script&gt;" in html
+
+
+def test_blocks_render_to_the_same_html_as_the_document() -> None:
+    content = "# A\n\npara\n\n- one\n- two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"
+    document = render.render(content)
+    blocks = render.render_blocks(content)
+    assert "".join(block.html for block in blocks.blocks) == document.html

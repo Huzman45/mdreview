@@ -74,11 +74,25 @@ class Block:
 
 
 @dataclass(frozen=True, slots=True)
+class RenderedBlock:
+    """One top-level block rendered on its own, for views that reorder blocks."""
+
+    block: Block
+    html: str
+
+
+@dataclass(frozen=True, slots=True)
 class Rendered:
     html: str
     blocks: tuple[Block, ...]
     has_diagrams: bool = False
     """True when the page must load the diagram library, which is megabytes."""
+
+
+@dataclass(frozen=True, slots=True)
+class RenderedDocument:
+    blocks: tuple[RenderedBlock, ...]
+    has_diagrams: bool = False
 
 
 def _validate_link(url: str) -> bool:
@@ -157,19 +171,13 @@ def _is_anchor(token: Token) -> bool:
     return token.level == 0 and token.type in TOP_LEVEL_ANCHORS
 
 
-def render(content: str, *, parser: MarkdownIt | None = None) -> Rendered:
-    """Render ``content``, tagging every addressable block with its line range.
-
-    Attributes are set on the tokens themselves rather than wrapping the output
-    in extra elements, so the emitted HTML stays valid — a wrapper ``div``
-    around a list item would not be.
-    """
+def _prepare(
+    content: str, parser: MarkdownIt | None
+) -> tuple[MarkdownIt, list[Token], tuple[Block, ...]]:
     md = parser or build_parser()
     tokens = md.parse(content)
 
     blocks: list[Block] = []
-    has_diagrams = any(diagram_language(token) is not None for token in tokens)
-
     for token in tokens:
         if not _is_anchor(token):
             continue
@@ -189,8 +197,62 @@ def render(content: str, *, parser: MarkdownIt | None = None) -> Rendered:
             "class", f"{existing} {ANCHOR_CLASS}".strip() if existing else ANCHOR_CLASS
         )
 
+    return md, tokens, tuple(blocks)
+
+
+def render(content: str, *, parser: MarkdownIt | None = None) -> Rendered:
+    """Render ``content``, tagging every addressable block with its line range.
+
+    Attributes are set on the tokens themselves rather than wrapping the output
+    in extra elements, so the emitted HTML stays valid — a wrapper ``div``
+    around a list item would not be.
+    """
+    md, tokens, blocks = _prepare(content, parser)
+    has_diagrams = any(diagram_language(token) is not None for token in tokens)
     html = md.renderer.render(tokens, md.options, {})
-    return Rendered(html=html, blocks=tuple(blocks), has_diagrams=has_diagrams)
+    return Rendered(html=html, blocks=blocks, has_diagrams=has_diagrams)
+
+
+def _top_level_groups(tokens: list[Token]) -> list[list[Token]]:
+    """Split a token stream into groups that each render one top-level block."""
+    groups: list[list[Token]] = []
+    current: list[Token] = []
+    for token in tokens:
+        if token.level == 0 and token.nesting == 0:
+            if current:
+                groups.append(current)
+                current = []
+            groups.append([token])
+            continue
+        current.append(token)
+        if token.level == 0 and token.nesting == -1:
+            groups.append(current)
+            current = []
+    if current:
+        groups.append(current)
+    return groups
+
+
+def render_blocks(content: str, *, parser: MarkdownIt | None = None) -> RenderedDocument:
+    """Render each top-level block on its own, with its line range.
+
+    Views that interleave blocks from two versions need the HTML per block
+    rather than one concatenated string; the blocks are the same ones
+    :func:`render` anchors.
+    """
+    md, tokens, _ = _prepare(content, parser)
+
+    rendered: list[RenderedBlock] = []
+    for group in _top_level_groups(tokens):
+        token = group[0]
+        if token.map is None:
+            continue
+        start, end = token.map
+        block = Block(line_start=start + 1, line_end=end, kind=token.type)
+        rendered.append(RenderedBlock(block, md.renderer.render(group, md.options, {})))
+
+    has_diagrams = any(diagram_language(token) is not None for token in tokens)
+    return RenderedDocument(blocks=tuple(rendered), has_diagrams=has_diagrams)
 
 
 def line_count(content: str) -> int:
