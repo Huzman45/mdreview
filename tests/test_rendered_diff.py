@@ -111,6 +111,16 @@ def test_the_two_diff_views_link_to_each_other(api: TestClient) -> None:
     assert "/d/plan/diff/1/2" in rendered
 
 
+def test_a_non_adjacent_pair_compares_across_the_middle_version(api: TestClient) -> None:
+    make_versions(api)
+    api.post("/api/documents", json={"content": "# A\n\nkeep\n\nnewer\n", "slug": "plan"})
+    page = api.get("/d/plan/diff/1/3/rendered")
+    assert page.status_code == 200
+    assert "Comparing version 1 with 3" in page.text
+    assert "newer" in page.text
+    assert "rdiff-removed" in page.text
+
+
 def test_identical_versions_report_no_rendered_change(api: TestClient) -> None:
     api.post("/api/documents", json={"content": "# A\n", "source_name": "plan"})
     api.post("/api/documents/plan/versions/1/decision", json={"status": "approved"})
