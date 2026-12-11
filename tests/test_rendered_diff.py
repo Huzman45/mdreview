@@ -102,6 +102,13 @@ def test_the_rendered_diff_page_marks_changed_blocks(api: TestClient) -> None:
     assert "new" in page.text
 
 
+def test_the_review_page_links_to_its_rendered_changes(api: TestClient) -> None:
+    make_versions(api)
+    assert "/d/plan/diff/1/2/rendered" in api.get("/d/plan/v/2").text
+    assert "/d/plan/diff/1/2/rendered" in api.get("/d/plan/v/2/raw").text
+    assert "/rendered" not in api.get("/d/plan/v/1").text
+
+
 def test_the_two_diff_views_link_to_each_other(api: TestClient) -> None:
     make_versions(api)
     source = api.get("/d/plan/diff/1/2").text
