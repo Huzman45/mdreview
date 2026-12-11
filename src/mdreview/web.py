@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
 from itertools import groupby
@@ -164,6 +165,22 @@ def day_label(day: date, today: date) -> str:
 #: once at import because it is our own asset, not user input.
 THEME_SCRIPT = (STATIC_DIR / "theme.js").read_text(encoding="utf-8")
 templates.env.globals["theme_script"] = THEME_SCRIPT
+
+
+def asset_version() -> str:
+    """A digest of the static files, so a deploy changes every asset URL.
+
+    Without it a browser keeps serving the stylesheet it cached before the
+    upgrade, and new markup renders unstyled.
+    """
+    digest = hashlib.sha256()
+    for path in sorted(STATIC_DIR.rglob("*")):
+        if path.is_file():
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:12]
+
+
+templates.env.globals["asset_version"] = asset_version()
 
 router = APIRouter()
 

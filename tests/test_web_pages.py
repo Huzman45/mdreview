@@ -274,7 +274,7 @@ def test_the_theme_script_runs_before_the_stylesheet(api: TestClient) -> None:
     """Applying a stored scheme after paint flashes the wrong colours."""
     page = api.get("/").text
     assert "mdreview-theme" in page
-    assert page.index("mdreview-theme") < page.index('href="/static/app.css"')
+    assert page.index("mdreview-theme") < page.index('href="/static/app.css?v=')
 
 
 def test_dark_tokens_are_defined_once(api: TestClient) -> None:
@@ -319,7 +319,7 @@ def test_task_items_are_not_flex_containers(api: TestClient) -> None:
 ROOT_ANCHORED = re.compile(r'(?:href|src|action|hx-(?:get|post|put|patch|delete))="(/[^"]*)"')
 
 # The subset a browser fetches with a GET, which is what can be followed here.
-FETCHABLE = re.compile(r'(?:href|src)="(/[^"#?]*)"')
+FETCHABLE = re.compile(r'(?:href|src)="(/[^"#?]*)[^"]*"')
 
 
 @pytest.mark.parametrize("prefix", ["", "/mdreview"])
@@ -351,7 +351,7 @@ def test_pages_anchor_their_urls_at_the_configured_prefix(
             assert not ref.startswith("//"), f"{path} emits a host-relative ref: {ref}"
 
     # Pin the distinct mechanisms, so a regression names itself.
-    assert f'href="{prefix}/static/app.css"' in pages["/d/plan"]
+    assert f'href="{prefix}/static/app.css?v=' in pages["/d/plan"]
     assert f'hx-post="{prefix}/d/plan/v/1/decision"' in pages["/d/plan"]
     assert f'href="{prefix}/archived"' in pages["/"]
     # Rendered by an imported macro, which only sees the prefix "with context".
