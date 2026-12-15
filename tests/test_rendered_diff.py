@@ -80,6 +80,35 @@ def test_a_move_is_a_removal_plus_an_addition() -> None:
     assert "removed" in kinds(result)
 
 
+def sides(result: rendered_diff.RenderedDiff) -> list[tuple[list[str], list[str]]]:
+    return [
+        ([row.kind.value for row in pair.old], [row.kind.value for row in pair.new])
+        for pair in result.pairs
+    ]
+
+
+def test_a_revision_stands_beside_what_it_replaced() -> None:
+    result = rendered_diff.compare("# A\n\nold words\n\nkeep\n", "# A\n\nnew words\n\nkeep\n")
+    assert sides(result) == [
+        (["unchanged"], ["unchanged"]),
+        (["removed"], ["changed"]),
+        (["unchanged"], ["unchanged"]),
+    ]
+    assert [pair.unchanged for pair in result.pairs] == [True, False, True]
+
+
+def test_an_insertion_and_a_removal_leave_the_other_side_empty() -> None:
+    assert sides(rendered_diff.compare("# A\n", "# A\n\nadded\n"))[-1] == ([], ["added"])
+    assert sides(rendered_diff.compare("# A\n\nbye\n", "# A\n"))[-1] == (["removed"], [])
+
+
+def test_a_run_of_changes_is_one_pair() -> None:
+    result = rendered_diff.compare("# A\n\none\n\ntwo\n", "# B\n\nuno\n\ndos\n")
+    assert sides(result) == [
+        (["removed", "removed", "removed"], ["changed", "changed", "changed"]),
+    ]
+
+
 def test_markup_in_a_changed_block_stays_text() -> None:
     result = rendered_diff.compare("# A\n", "# A\n\n<script>alert(1)</script>\n")
     html = result.rows[-1].html
@@ -98,8 +127,12 @@ def test_the_rendered_diff_page_marks_changed_blocks(api: TestClient) -> None:
     assert page.status_code == 200
     assert "rdiff-removed" in page.text
     assert "rdiff-changed" in page.text
-    assert "old" in page.text
-    assert "new" in page.text
+    changed = next(
+        pair for pair in page.text.split('class="rdiff-pair') if "rdiff-removed" in pair
+    )
+    old_side, new_side = changed.split('class="rdiff-side rdiff-new"')
+    assert ">old</p>" in old_side
+    assert ">new</p>" in new_side
 
 
 def test_the_review_page_links_to_its_rendered_changes(api: TestClient) -> None:

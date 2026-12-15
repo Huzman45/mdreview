@@ -328,7 +328,7 @@ def document_diff(slug: str, a: int, b: int, request: Request, conn: Conn) -> HT
 def document_rendered_diff(
     slug: str, a: int, b: int, request: Request, conn: Conn
 ) -> HTMLResponse:
-    """The same changes, rendered: changed blocks marked among unchanged prose.
+    """The same changes, rendered side by side: what stood beside what replaced it.
 
     Read-only, like the line diff it sits beside. Blocks are matched by position
     in the line diff, so a moved block reads as a removal plus an addition.

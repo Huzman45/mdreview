@@ -11,7 +11,7 @@
 {% endblock %}
 
 {% block content %}
-<article class="sheet">
+<article class="sheet sheet-wide">
   <div class="colophon">
     <span>Comparing version {{ old_version.n }} with {{ version.n }}</span>
     {% if not diff.is_empty %}
@@ -34,10 +34,15 @@
       filters link targets, so untrusted markup is emitted as text.
     #}
     <div class="prose rdiff">
-      {% for row in diff.rows %}
-        <div class="rdiff-row rdiff-{{ row.kind.value }}">
-          <span class="rdiff-marker" aria-hidden="true">{{ row.marker }}</span>
-          <div class="rdiff-body">{{ row.html|safe }}</div>
+      <div class="rdiff-pair rdiff-heads">
+        <span>Version {{ old_version.n }}</span>
+        <span>Version {{ version.n }}</span>
+      </div>
+      {% for pair in diff.pairs %}
+        <div class="rdiff-pair{{ ' rdiff-pair-unchanged' if pair.unchanged }}">
+          {% for side, rows in (("old", pair.old), ("new", pair.new)) %}
+            <div class="rdiff-side rdiff-{{ side }}">{% for row in rows %}<div class="rdiff-row rdiff-{{ row.kind.value }}"><span class="rdiff-marker" aria-hidden="true">{{ row.marker }}</span><div class="rdiff-body">{{ row.html|safe }}</div></div>{% endfor %}</div>
+          {% endfor %}
         </div>
       {% endfor %}
     </div>

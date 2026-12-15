@@ -660,8 +660,34 @@ li.mdr-block { list-style-position: outside; }
   font-size: 0.7rem;
 }
 
-/* Rendered changes: the document itself, with touched blocks washed. */
+/* Rendered changes: the two versions side by side, touched blocks washed.
+   Unchanged blocks stand in both columns so the sides stay level. */
+.sheet-wide { max-width: 112rem; }
+
 .rdiff { margin-top: 0.5rem; }
+
+.rdiff-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 2.5rem;
+}
+
+.rdiff-heads {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+
+.rdiff-heads span { padding-left: 1.6rem; }
+
+.rdiff-side { min-width: 0; }
+.rdiff-side:empty { background: var(--paper-2); }
 
 .rdiff-row {
   display: grid;
@@ -874,6 +900,11 @@ li.mdr-block { list-style-position: outside; }
   .margin .note { position: static; transition: none; }
   .sheet { padding: 1.5rem 1.1rem 8rem; }
   body { font-size: 17px; }
+
+  /* Too narrow for two columns: stack each pair, old above new, and show an
+     unchanged block once. */
+  .rdiff-pair { grid-template-columns: minmax(0, 1fr); }
+  .rdiff-heads, .rdiff-pair-unchanged .rdiff-old, .rdiff-side:empty { display: none; }
 }
 
 @media (max-width: 40rem) {

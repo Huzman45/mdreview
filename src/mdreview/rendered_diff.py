@@ -2,8 +2,8 @@
 
 Pure: content in, ordered rows out, each carrying one rendered top-level block.
 Unchanged blocks come from the new version; removed blocks are spliced in where
-the line diff says they stood, so a revised paragraph reads as the old one
-followed by the new one.
+the line diff says they stood. ``pairs`` then aligns them for a side-by-side
+view: each run of changes puts what stood beside what replaced it.
 
 Blocks are matched by position, not by content, so a moved block reads as a
 removal plus an addition. That is the honest rendering of what the line diff
@@ -43,6 +43,18 @@ class Row:
 
 
 @dataclass(frozen=True, slots=True)
+class Pair:
+    """One aligned row of the side-by-side view."""
+
+    old: tuple[Row, ...]
+    new: tuple[Row, ...]
+
+    @property
+    def unchanged(self) -> bool:
+        return bool(self.new) and self.new[0].kind is RowKind.UNCHANGED
+
+
+@dataclass(frozen=True, slots=True)
 class RenderedDiff:
     rows: tuple[Row, ...]
     added: int
@@ -52,6 +64,26 @@ class RenderedDiff:
     @property
     def is_empty(self) -> bool:
         return self.added == 0 and self.removed == 0
+
+    @property
+    def pairs(self) -> tuple[Pair, ...]:
+        """Unchanged blocks stand on both sides; each run of changes becomes one pair."""
+        pairs: list[Pair] = []
+        old: list[Row] = []
+        new: list[Row] = []
+        for row in self.rows:
+            if row.kind is RowKind.UNCHANGED:
+                if old or new:
+                    pairs.append(Pair(tuple(old), tuple(new)))
+                    old, new = [], []
+                pairs.append(Pair((row,), (row,)))
+            elif row.kind is RowKind.REMOVED:
+                old.append(row)
+            else:
+                new.append(row)
+        if old or new:
+            pairs.append(Pair(tuple(old), tuple(new)))
+        return tuple(pairs)
 
 
 @dataclass(frozen=True, slots=True)
