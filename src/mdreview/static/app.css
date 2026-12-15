@@ -664,8 +664,6 @@ li.mdr-block { list-style-position: outside; }
 
 /* The earlier version's notes, read-only, in a margin of their own beside it. */
 .rdiff-with-old-notes { grid-template-columns: 15rem minmax(0, 1fr) 15rem; }
-/* Outdated is the point of this margin, so it is not faded here. */
-.margin-old .note-outdated { opacity: 1; }
 
 .rdiff { margin-top: 0.5rem; }
 
