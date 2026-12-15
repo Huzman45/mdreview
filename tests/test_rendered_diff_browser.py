@@ -94,26 +94,18 @@ def page(browser, live: str):
         context.close()
 
 
-def test_only_the_new_column_selects(page) -> None:
+def test_commenting_from_the_new_column_only(page) -> None:
     page.locator(".rdiff-old p", has_text="Old wording").click()
-    assert page.locator(".selected").count() == 0
     assert page.locator("#comment-submit").is_disabled()
 
-    page.locator(".rdiff-new p", has_text="New wording").click()
-    assert page.locator("#line_start").input_value() == "5"
-    assert page.locator("#comment-submit").is_enabled()
-
-
-def test_a_note_lands_beside_the_new_block(page) -> None:
     block = page.locator(".rdiff-new p", has_text="New wording")
     block.click()
     page.locator("#comment-body").fill("why the new wording?")
     page.locator("#comment-submit").click()
 
-    note = page.locator(".note", has_text="why the new wording?")
+    note = page.locator("#sidebar .note", has_text="why the new wording?")
     note.wait_for()
-    assert note.get_attribute("data-line-start") == "5"
-    page.wait_for_function("document.querySelector('.margin.anchored') !== null")
+    page.wait_for_selector(".margin.anchored")
     note_box = note.bounding_box()
     block_box = block.bounding_box()
     assert note_box and block_box

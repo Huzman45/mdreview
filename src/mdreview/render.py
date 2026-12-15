@@ -59,8 +59,6 @@ NESTED_ANCHORS = frozenset({"list_item_open"})
 
 ANCHOR_CLASS = "mdr-block"
 
-#: Marks an anchored block whose own lines include a changed line, so a
-#: comparison highlights exactly the units a reviewer can comment on.
 CHANGED_CLASS = "mdr-changed"
 
 
@@ -79,8 +77,6 @@ class Block:
 
 @dataclass(frozen=True, slots=True)
 class RenderedBlock:
-    """One top-level block rendered on its own, for views that reorder blocks."""
-
     block: Block
     html: str
 
@@ -96,7 +92,7 @@ class Rendered:
 @dataclass(frozen=True, slots=True)
 class RenderedDocument:
     blocks: tuple[RenderedBlock, ...]
-    has_diagrams: bool = False
+    has_diagrams: bool
 
 
 def _validate_link(url: str) -> bool:
@@ -193,9 +189,6 @@ def _prepare(
     )
     for token, block in zip(anchors, blocks, strict=True):
         changed = bool(changed_lines) and _owns_change(block, blocks, changed_lines)
-
-        # Wrapped kinds are handled by their render rule, which reads token.map
-        # directly. Setting attributes here would put them on the inner element.
         if token.type in WRAPPED_ANCHORS:
             token.meta[CHANGED_CLASS] = changed
             continue
@@ -270,14 +263,11 @@ def render_blocks(
     selectable: bool = True,
     changed_lines: frozenset[int] = frozenset(),
 ) -> RenderedDocument:
-    """Render each top-level block on its own, with its line range.
+    """Render each top-level block on its own, for views that interleave versions.
 
-    Views that interleave blocks from two versions need the HTML per block
-    rather than one concatenated string; the blocks are the same ones
-    :func:`render` anchors. ``selectable=False`` keeps the line ranges, so notes
-    can still be placed beside a block, but leaves out the class that lets a
-    reviewer select it, for a version shown beside the one under review.
-    Every anchored block owning one of ``changed_lines`` is marked changed.
+    ``selectable=False`` keeps the line ranges, so notes can sit beside a block,
+    but drops the class that lets a reviewer select it. Anchored blocks owning
+    one of ``changed_lines`` are marked changed.
     """
     md, tokens, _ = _prepare(
         content, parser, selectable=selectable, changed_lines=changed_lines

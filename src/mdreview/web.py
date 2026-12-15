@@ -353,7 +353,6 @@ def document_rendered_diff(
             "diff": comparison,
             "has_diagrams": comparison.has_diagrams,
             "old_comments": store.list_comments(conn, old.id),
-            "error": None,
             **_sidebar_context(conn, document, new),
         },
     )
