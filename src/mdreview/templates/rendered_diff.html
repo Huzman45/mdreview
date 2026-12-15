@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ document.title }} v{{ old_version.n }}→v{{ version.n }} rendered changes — mdreview{% endblock %}
+
+{% block masthead %}
+  <span class="masthead-sep">/</span>
+  <span class="masthead-path" title="{{ document.project_path }}">{{ document.project_path | display_path }}</span>
+{% endblock %}
+
+{% block masthead_status %}
+  <span class="rule rule-{{ version.status.value }}">{{ version.status.value|replace("_"," ") }}</span>
+{% endblock %}
+
+{% block content %}
+<article class="sheet sheet-wide">
+  {% include "_colophon.html" %}
+  {% include "_verdict.html" %}
+
+  {% if diff.is_empty %}
+    <p class="diff-empty">Nothing changed between version {{ old_version.n }} and {{ version.n }}.</p>
+  {% endif %}
+
+  <div class="prose-wrap{{ ' rdiff-with-old-notes' if old_comments }}">
+    {% if old_comments %}
+      {# Read-only: notes on the earlier version, placed beside its column. #}
+      <aside class="margin margin-old" data-anchors=".rdiff-old [data-line-start]"
+             aria-label="Comments on version {{ old_version.n }}">
+        {% with can_edit=False %}
+          {% for c in old_comments %}{% include "_note.html" %}{% endfor %}
+        {% endwith %}
+      </aside>
+    {% endif %}
+    {#
+      Each side is render.py's HTML for whole top-level blocks. It is safe for
+      the same reason document.html's body is: the renderer parses with
+      html=False and filters link targets, so untrusted markup is emitted as
+      text. Only the new side is selectable, so only it can be commented on.
+    #}
+    <div class="prose rdiff" id="rendered">
+      <div class="rdiff-pair rdiff-heads">
+        <span>Version {{ old_version.n }}</span>
+        <span>Version {{ version.n }}</span>
+      </div>
+      {% for pair in diff.pairs %}
+        <div class="rdiff-pair{{ ' rdiff-changed' if pair.changed }}">
+          <div class="rdiff-side rdiff-old">{% if pair.old %}<span class="rdiff-marker" aria-hidden="true">{{ '−' if pair.changed }}</span><div class="rdiff-body">{% for html in pair.old %}{{ html|safe }}{% endfor %}</div>{% endif %}</div>
+          <div class="rdiff-side rdiff-new">{% if pair.new %}<span class="rdiff-marker" aria-hidden="true">{{ '+' if pair.changed }}</span><div class="rdiff-body">{% for html in pair.new %}{{ html|safe }}{% endfor %}</div>{% endif %}</div>
+        </div>
+      {% endfor %}
+    </div>
+    {% include "_margin.html" %}
+  </div>
+</article>
+{% endblock %}

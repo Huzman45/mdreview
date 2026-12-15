@@ -9,6 +9,9 @@
 //
 // This file only measures and assigns `top`; the stylesheet decides that
 // notes are absolute in the wide layout and normal flow in the stacked one.
+// Every margin is laid out the same way; one with `data-anchors` places its
+// notes against the blocks that selector names instead of the selectable ones,
+// as the rendered diff does for the earlier version's notes.
 (function () {
   "use strict";
 
@@ -19,20 +22,24 @@
 
   var selection = null; // latest range from mdr:selected, for the form
 
-  function margin() {
-    return document.getElementById("sidebar");
+  function margins() {
+    return document.querySelectorAll(".margin");
+  }
+
+  function anchorsOf(box) {
+    return box.getAttribute("data-anchors") || ".mdr-block";
   }
 
   // The element a line number points at, with enough context to interpolate
   // inside multi-line blocks. Source view wins with an exact line; rendered
-  // view takes the innermost containing block.
-  function resolveAnchor(lineStart) {
+  // view takes the innermost containing block among `selector`.
+  function resolveAnchor(lineStart, selector) {
     var line = document.querySelector('.mdr-line[data-line="' + lineStart + '"]');
     if (line) return { el: line, start: lineStart, end: lineStart };
 
     var best = null;
     var bestSpan = Infinity;
-    document.querySelectorAll(".mdr-block").forEach(function (el) {
+    document.querySelectorAll(selector).forEach(function (el) {
       var s = parseInt(el.getAttribute("data-line-start"), 10);
       var e = parseInt(el.getAttribute("data-line-end"), 10);
       if (lineStart >= s && lineStart <= e && e - s < bestSpan) {
@@ -45,8 +52,8 @@
 
   // Vertical target for a line, in the margin's coordinate space. A line no
   // element covers falls back to the top rather than vanishing.
-  function anchorTop(lineStart, marginTop) {
-    var anchor = resolveAnchor(lineStart);
+  function anchorTop(lineStart, marginTop, selector) {
+    var anchor = resolveAnchor(lineStart, selector);
     if (!anchor) return 0;
     var rect = anchor.el.getBoundingClientRect();
     var lines = anchor.end - anchor.start + 1;
@@ -55,9 +62,10 @@
   }
 
   function layout() {
-    var box = margin();
-    if (!box) return;
+    margins().forEach(layoutMargin);
+  }
 
+  function layoutMargin(box) {
     if (stacked.matches) {
       // Undo anything a wide pass left behind; the stacked list is flow.
       box.style.minHeight = "";
@@ -68,6 +76,7 @@
     }
 
     var marginTop = box.getBoundingClientRect().top;
+    var selector = anchorsOf(box);
 
     // Read phase: anchors and heights, no writes yet.
     var items = [];
@@ -75,9 +84,13 @@
       var isForm = el.id === "comment-panel";
       var anchor;
       if (isForm) {
-        anchor = selection ? anchorTop(selection.start, marginTop) : Infinity;
+        anchor = selection ? anchorTop(selection.start, marginTop, selector) : Infinity;
       } else {
-        anchor = anchorTop(parseInt(el.getAttribute("data-line-start"), 10), marginTop);
+        anchor = anchorTop(
+          parseInt(el.getAttribute("data-line-start"), 10),
+          marginTop,
+          selector
+        );
       }
       items.push({
         el: el,
@@ -135,12 +148,11 @@
     observer = new ResizeObserver(layout);
     var content = document.getElementById("rendered") || document.getElementById("rawlines");
     if (content) observer.observe(content);
-    var box = margin();
-    if (box) {
+    margins().forEach(function (box) {
       box.querySelectorAll(".note").forEach(function (el) {
         observer.observe(el);
       });
-    }
+    });
   }
 
   function refresh() {
@@ -176,7 +188,10 @@
   document.addEventListener("mouseover", function (event) {
     var note = event.target.closest(".note");
     if (!note || note.id === "comment-panel") return;
-    var anchor = resolveAnchor(parseInt(note.getAttribute("data-line-start"), 10));
+    var anchor = resolveAnchor(
+      parseInt(note.getAttribute("data-line-start"), 10),
+      anchorsOf(note.closest(".margin"))
+    );
     if (anchor) anchor.el.classList.add("referenced");
   });
 

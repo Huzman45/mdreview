@@ -381,7 +381,7 @@ body {
     0.5rem 0 0 var(--select),
     calc(-0.5rem - 2px) 0 0 var(--accent);
 }
-.mdr-block.referenced {
+.mdr-block.referenced, .rdiff-old .referenced {
   background: var(--refer);
   box-shadow: -0.5rem 0 0 var(--refer), 0.5rem 0 0 var(--refer);
 }
@@ -658,6 +658,65 @@ li.mdr-block { list-style-position: outside; }
   font-size: 0.7rem;
 }
 
+/* Rendered changes: the two versions side by side, touched blocks washed.
+   Unchanged blocks stand in both columns so the sides stay level. */
+.sheet-wide { max-width: none; }
+
+/* The earlier version's notes, read-only, in a margin of their own beside it. */
+.rdiff-with-old-notes { grid-template-columns: 15rem minmax(0, 1fr) 15rem; }
+
+.rdiff { margin-top: 0.5rem; }
+
+.rdiff-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 2.5rem;
+}
+
+.rdiff-heads {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+
+.rdiff-heads span { padding-left: 1.6rem; }
+
+.rdiff-side {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr);
+  min-width: 0;
+  padding-right: 0.6rem;
+  border-left: 2px solid transparent;
+}
+
+.rdiff-side:empty { background: var(--paper-2); }
+
+.rdiff-marker {
+  padding-top: 0.15rem;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  user-select: none;
+}
+
+.rdiff-body { min-width: 0; }
+
+.rdiff-changed .rdiff-old:not(:empty) { border-left-color: var(--danger); }
+.rdiff-changed .rdiff-old .rdiff-marker { color: var(--danger); }
+.rdiff-changed .rdiff-new:not(:empty) { border-left-color: var(--ok); }
+.rdiff-changed .rdiff-new .rdiff-marker { color: var(--ok); }
+
+/* Washed per commentable block. :where() keeps these weaker than the hover and
+   selection styles, so a changed block still shows it is being commented on. */
+:where(.rdiff-old) .mdr-changed { background: var(--removed); box-shadow: -0.5rem 0 0 var(--removed), 0.5rem 0 0 var(--removed); }
+:where(.rdiff-new) .mdr-changed { background: var(--added); box-shadow: -0.5rem 0 0 var(--added), 0.5rem 0 0 var(--added); }
+
 /* -- index -------------------------------------------------------------- */
 
 .index {
@@ -844,6 +903,13 @@ li.mdr-block { list-style-position: outside; }
   .margin .note { position: static; transition: none; }
   .sheet { padding: 1.5rem 1.1rem 8rem; }
   body { font-size: 17px; }
+
+  /* Too narrow for two columns: stack each pair, old above new, and show an
+     unchanged block once. */
+  .rdiff-pair { grid-template-columns: minmax(0, 1fr); }
+  .rdiff-with-old-notes { grid-template-columns: minmax(0, 1fr); }
+  .margin-old { order: 1; }
+  .rdiff-heads, .rdiff-pair:not(.rdiff-changed) .rdiff-old, .rdiff-side:empty { display: none; }
 }
 
 @media (max-width: 40rem) {
@@ -867,7 +933,7 @@ li.mdr-block { list-style-position: outside; }
       0.3rem 0 0 var(--select),
       calc(-0.3rem - 2px) 0 0 var(--accent);
   }
-  .mdr-block.referenced { box-shadow: -0.3rem 0 0 var(--refer), 0.3rem 0 0 var(--refer); }
+  .mdr-block.referenced, .rdiff-old .referenced { box-shadow: -0.3rem 0 0 var(--refer), 0.3rem 0 0 var(--refer); }
 
   /* iOS zooms the viewport when focusing an input under 16px. */
   .note-new textarea, .note-editor textarea, .verdict-note { font-size: 16px; }

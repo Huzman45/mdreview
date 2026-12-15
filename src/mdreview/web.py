@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import sqlite3
 from datetime import UTC, date, datetime, timedelta
 from itertools import groupby
@@ -12,7 +13,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import diff, notify, render, store
+from . import diff, notify, render, rendered_diff, store
 from .api import get_conn, get_settings
 from .config import Settings
 from .models import ReviewStatus
@@ -166,6 +167,22 @@ def day_label(day: date, today: date) -> str:
 THEME_SCRIPT = (STATIC_DIR / "theme.js").read_text(encoding="utf-8")
 templates.env.globals["theme_script"] = THEME_SCRIPT
 
+
+def asset_version() -> str:
+    """A digest of the static files, so a deploy changes every asset URL.
+
+    Without it a browser keeps serving the stylesheet it cached before the
+    upgrade, and new markup renders unstyled.
+    """
+    digest = hashlib.sha256()
+    for path in sorted(STATIC_DIR.rglob("*")):
+        if path.is_file():
+            digest.update(path.read_bytes())
+    return digest.hexdigest()[:12]
+
+
+templates.env.globals["asset_version"] = asset_version()
+
 router = APIRouter()
 
 Conn = Annotated[sqlite3.Connection, Depends(get_conn)]
@@ -304,6 +321,39 @@ def document_diff(slug: str, a: int, b: int, request: Request, conn: Conn) -> HT
             "view": "diff",
             "diff": diff.compare(old.content, new.content),
             "has_diagrams": False,
+        },
+    )
+
+
+@router.get("/d/{slug}/diff/{a}/{b}/rendered", response_class=HTMLResponse)
+def document_rendered_diff(
+    slug: str, a: int, b: int, request: Request, conn: Conn
+) -> HTMLResponse:
+    """Version ``b`` under review, rendered beside version ``a``.
+
+    The review page with the earlier version alongside: comments and the verdict
+    belong to ``b``, the only selectable side, while ``a``'s own comments sit
+    read-only in a margin beside it. Blocks are matched by line, so a moved
+    block reads as a removal plus an addition.
+    """
+    document = _require_document(conn, slug)
+    old = _require_version(conn, document, a)
+    new = _require_version(conn, document, b)
+    versions = [v.n for v in store.list_versions(conn, document.id)]
+
+    comparison = rendered_diff.compare(old.content, new.content)
+    return templates.TemplateResponse(
+        request,
+        "rendered_diff.html",
+        {
+            "document": document,
+            "old_version": old,
+            "versions": versions,
+            "view": "rendered_diff",
+            "diff": comparison,
+            "has_diagrams": comparison.has_diagrams,
+            "old_comments": store.list_comments(conn, old.id),
+            **_sidebar_context(conn, document, new),
         },
     )
 

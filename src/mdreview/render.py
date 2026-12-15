@@ -59,6 +59,8 @@ NESTED_ANCHORS = frozenset({"list_item_open"})
 
 ANCHOR_CLASS = "mdr-block"
 
+CHANGED_CLASS = "mdr-changed"
+
 
 @dataclass(frozen=True, slots=True)
 class Block:
@@ -74,11 +76,23 @@ class Block:
 
 
 @dataclass(frozen=True, slots=True)
+class RenderedBlock:
+    block: Block
+    html: str
+
+
+@dataclass(frozen=True, slots=True)
 class Rendered:
     html: str
     blocks: tuple[Block, ...]
     has_diagrams: bool = False
     """True when the page must load the diagram library, which is megabytes."""
+
+
+@dataclass(frozen=True, slots=True)
+class RenderedDocument:
+    blocks: tuple[RenderedBlock, ...]
+    has_diagrams: bool
 
 
 def _validate_link(url: str) -> bool:
@@ -109,24 +123,25 @@ def _anchored(original: Callable[..., str]) -> Callable[..., str]:
     than an empty space.
     """
 
-    def rule(tokens: list[Token], idx: int, options: object, env: object) -> str:
+    def rule(tokens: list[Token], idx: int, options: object, env: dict[str, object]) -> str:
         inner = original(tokens, idx, options, env)
         token = tokens[idx]
-        if token.map is None:
-            return inner
-        start, end = token.map
-
-        classes = ANCHOR_CLASS
-        marker = ""
         language = diagram_language(token)
+        classes = [ANCHOR_CLASS] if env.get("selectable", True) else []
+        attributes = ""
+        if token.map is not None:
+            start, end = token.map
+            attributes = f' data-line-start="{start + 1}" data-line-end="{end}"'
         if language is not None:
-            classes = f"{ANCHOR_CLASS} {DIAGRAM_CLASS}"
-            marker = f' data-diagram="{language}"'
+            classes.append(DIAGRAM_CLASS)
+            attributes += f' data-diagram="{language}"'
+        if token.meta.get(CHANGED_CLASS):
+            classes.append(CHANGED_CLASS)
+        if not classes and not attributes:
+            return inner
 
-        return (
-            f'<div class="{classes}" data-line-start="{start + 1}"'
-            f' data-line-end="{end}"{marker}>{inner}</div>'
-        )
+        class_attribute = f' class="{" ".join(classes)}"' if classes else ""
+        return f"<div{class_attribute}{attributes}>{inner}</div>"
 
     return rule
 
@@ -157,6 +172,57 @@ def _is_anchor(token: Token) -> bool:
     return token.level == 0 and token.type in TOP_LEVEL_ANCHORS
 
 
+def _prepare(
+    content: str,
+    parser: MarkdownIt | None,
+    *,
+    selectable: bool = True,
+    changed_lines: frozenset[int] = frozenset(),
+) -> tuple[MarkdownIt, list[Token], tuple[Block, ...]]:
+    md = parser or build_parser()
+    tokens = md.parse(content)
+
+    anchors = [token for token in tokens if _is_anchor(token)]
+    blocks = tuple(
+        Block(line_start=token.map[0] + 1, line_end=token.map[1], kind=token.type)
+        for token in anchors
+    )
+    for token, block in zip(anchors, blocks, strict=True):
+        changed = bool(changed_lines) and _owns_change(block, blocks, changed_lines)
+        if token.type in WRAPPED_ANCHORS:
+            token.meta[CHANGED_CLASS] = changed
+            continue
+
+        token.attrSet("data-line-start", str(block.line_start))
+        token.attrSet("data-line-end", str(block.line_end))
+        classes = []
+        if selectable:
+            classes.append(ANCHOR_CLASS)
+        if changed:
+            classes.append(CHANGED_CLASS)
+        if classes:
+            existing = token.attrGet("class")
+            token.attrSet("class", " ".join([existing, *classes] if existing else classes))
+
+    return md, tokens, blocks
+
+
+def _owns_change(
+    block: Block, blocks: tuple[Block, ...], changed_lines: frozenset[int]
+) -> bool:
+    """True when a changed line is ``block``'s own, not an anchored block's inside it."""
+    inner = {
+        line
+        for other in blocks
+        if other is not block
+        and block.line_start <= other.line_start
+        and other.line_end <= block.line_end
+        for line in range(other.line_start, other.line_end + 1)
+    }
+    lines = range(block.line_start, block.line_end + 1)
+    return any(line in changed_lines and line not in inner for line in lines)
+
+
 def render(content: str, *, parser: MarkdownIt | None = None) -> Rendered:
     """Render ``content``, tagging every addressable block with its line range.
 
@@ -164,33 +230,61 @@ def render(content: str, *, parser: MarkdownIt | None = None) -> Rendered:
     in extra elements, so the emitted HTML stays valid — a wrapper ``div``
     around a list item would not be.
     """
-    md = parser or build_parser()
-    tokens = md.parse(content)
-
-    blocks: list[Block] = []
+    md, tokens, blocks = _prepare(content, parser)
     has_diagrams = any(diagram_language(token) is not None for token in tokens)
-
-    for token in tokens:
-        if not _is_anchor(token):
-            continue
-        assert token.map is not None  # narrowed by _is_anchor
-        start, end = token.map
-        blocks.append(Block(line_start=start + 1, line_end=end, kind=token.type))
-
-        # Wrapped kinds are handled by their render rule, which reads token.map
-        # directly. Setting attributes here would put them on the inner element.
-        if token.type in WRAPPED_ANCHORS:
-            continue
-
-        token.attrSet("data-line-start", str(start + 1))
-        token.attrSet("data-line-end", str(end))
-        existing = token.attrGet("class")
-        token.attrSet(
-            "class", f"{existing} {ANCHOR_CLASS}".strip() if existing else ANCHOR_CLASS
-        )
-
     html = md.renderer.render(tokens, md.options, {})
-    return Rendered(html=html, blocks=tuple(blocks), has_diagrams=has_diagrams)
+    return Rendered(html=html, blocks=blocks, has_diagrams=has_diagrams)
+
+
+def _top_level_groups(tokens: list[Token]) -> list[list[Token]]:
+    """Split a token stream into groups that each render one top-level block."""
+    groups: list[list[Token]] = []
+    current: list[Token] = []
+    for token in tokens:
+        if token.level == 0 and token.nesting == 0:
+            if current:
+                groups.append(current)
+                current = []
+            groups.append([token])
+            continue
+        current.append(token)
+        if token.level == 0 and token.nesting == -1:
+            groups.append(current)
+            current = []
+    if current:
+        groups.append(current)
+    return groups
+
+
+def render_blocks(
+    content: str,
+    *,
+    parser: MarkdownIt | None = None,
+    selectable: bool = True,
+    changed_lines: frozenset[int] = frozenset(),
+) -> RenderedDocument:
+    """Render each top-level block on its own, for views that interleave versions.
+
+    ``selectable=False`` keeps the line ranges, so notes can sit beside a block,
+    but drops the class that lets a reviewer select it. Anchored blocks owning
+    one of ``changed_lines`` are marked changed.
+    """
+    md, tokens, _ = _prepare(
+        content, parser, selectable=selectable, changed_lines=changed_lines
+    )
+    env = {"selectable": selectable}
+
+    rendered: list[RenderedBlock] = []
+    for group in _top_level_groups(tokens):
+        token = group[0]
+        if token.map is None:
+            continue
+        start, end = token.map
+        block = Block(line_start=start + 1, line_end=end, kind=token.type)
+        rendered.append(RenderedBlock(block, md.renderer.render(group, md.options, env)))
+
+    has_diagrams = any(diagram_language(token) is not None for token in tokens)
+    return RenderedDocument(blocks=tuple(rendered), has_diagrams=has_diagrams)
 
 
 def line_count(content: str) -> int:
