@@ -6,6 +6,7 @@ the alignment is tested directly rather than through the page.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator
 
 import pytest
@@ -75,15 +76,46 @@ def test_a_revised_list_is_one_change() -> None:
     assert "<ul>" in result.pairs[0].new[0]
 
 
+def changed(html: str) -> list[str]:
+    """The first line of text inside each element marked changed."""
+    return [
+        re.sub(r"<[^>]+>", "", part.split(">", 1)[1]).split("\n")[0]
+        for part in html.split("mdr-changed")[1:]
+    ]
+
+
+def test_an_edited_list_item_is_the_only_one_marked() -> None:
+    result = rendered_diff.compare("- one\n- two\n- three\n", "- one\n- 2\n- three\n")
+    (pair,) = result.pairs
+    assert changed(pair.old[0]) == ["two"]
+    assert changed(pair.new[0]) == ["2"]
+
+
+def test_an_edited_nested_item_does_not_mark_its_parent() -> None:
+    result = rendered_diff.compare("- top\n  - a\n  - b\n", "- top\n  - a\n  - B\n")
+    assert changed(result.pairs[0].new[0]) == ["B"]
+
+
+def test_an_edited_paragraph_is_marked_whole() -> None:
+    result = rendered_diff.compare("# A\n\nfirst\nsecond\n", "# A\n\nfirst\nSECOND\n")
+    assert changed(result.pairs[1].new[0]) == ["first"]
+    assert "mdr-changed" not in result.pairs[0].new[0]
+
+
+def test_unchanged_blocks_are_never_marked() -> None:
+    result = rendered_diff.compare("# A\n\n- x\n", "# A\n\n- x\n")
+    assert not any(
+        "mdr-changed" in html for pair in result.pairs for html in pair.old + pair.new
+    )
+
+
 def test_only_the_new_side_can_be_commented_on() -> None:
     result = rendered_diff.compare("# A\n\nold\n", "# A\n\nnew\n")
     for pair in result.pairs:
         assert all(
             "mdr-block" not in html and "data-line-start" not in html for html in pair.old
         )
-        assert all(
-            'class="mdr-block"' in html and "data-line-start" in html for html in pair.new
-        )
+        assert all("mdr-block" in html and "data-line-start" in html for html in pair.new)
 
 
 def test_a_revised_diagram_keeps_both_renditions() -> None:
@@ -92,7 +124,9 @@ def test_a_revised_diagram_keeps_both_renditions() -> None:
     result = rendered_diff.compare(old, new)
     assert result.has_diagrams
     (pair,) = result.pairs
-    assert pair.old[0].startswith('<div class="mdr-diagram" data-diagram="mermaid">')
+    assert pair.old[0].startswith(
+        '<div class="mdr-diagram mdr-changed" data-diagram="mermaid">'
+    )
     assert "A--&gt;B" in pair.old[0]
     assert "A--&gt;C" in pair.new[0]
 

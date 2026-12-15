@@ -59,6 +59,10 @@ NESTED_ANCHORS = frozenset({"list_item_open"})
 
 ANCHOR_CLASS = "mdr-block"
 
+#: Marks an anchored block whose own lines include a changed line, so a
+#: comparison highlights exactly the units a reviewer can comment on.
+CHANGED_CLASS = "mdr-changed"
+
 
 @dataclass(frozen=True, slots=True)
 class Block:
@@ -128,8 +132,6 @@ def _anchored(original: Callable[..., str]) -> Callable[..., str]:
         token = tokens[idx]
         language = diagram_language(token)
         anchored = token.map is not None and env.get("anchored", True)
-        if not anchored and language is None:
-            return inner
 
         classes = [ANCHOR_CLASS] if anchored else []
         attributes = ""
@@ -139,6 +141,10 @@ def _anchored(original: Callable[..., str]) -> Callable[..., str]:
         if language is not None:
             classes.append(DIAGRAM_CLASS)
             attributes += f' data-diagram="{language}"'
+        if token.meta.get(CHANGED_CLASS):
+            classes.append(CHANGED_CLASS)
+        if not classes:
+            return inner
 
         return f'<div class="{" ".join(classes)}"{attributes}>{inner}</div>'
 
@@ -172,32 +178,57 @@ def _is_anchor(token: Token) -> bool:
 
 
 def _prepare(
-    content: str, parser: MarkdownIt | None, *, anchored: bool = True
+    content: str,
+    parser: MarkdownIt | None,
+    *,
+    anchored: bool = True,
+    changed_lines: frozenset[int] = frozenset(),
 ) -> tuple[MarkdownIt, list[Token], tuple[Block, ...]]:
     md = parser or build_parser()
     tokens = md.parse(content)
 
-    blocks: list[Block] = []
-    for token in tokens:
-        if not _is_anchor(token):
-            continue
-        assert token.map is not None  # narrowed by _is_anchor
-        start, end = token.map
-        blocks.append(Block(line_start=start + 1, line_end=end, kind=token.type))
+    anchors = [token for token in tokens if _is_anchor(token)]
+    blocks = tuple(
+        Block(line_start=token.map[0] + 1, line_end=token.map[1], kind=token.type)
+        for token in anchors
+    )
+    for token, block in zip(anchors, blocks, strict=True):
+        changed = bool(changed_lines) and _owns_change(block, blocks, changed_lines)
 
         # Wrapped kinds are handled by their render rule, which reads token.map
         # directly. Setting attributes here would put them on the inner element.
-        if token.type in WRAPPED_ANCHORS or not anchored:
+        if token.type in WRAPPED_ANCHORS:
+            token.meta[CHANGED_CLASS] = changed
             continue
 
-        token.attrSet("data-line-start", str(start + 1))
-        token.attrSet("data-line-end", str(end))
-        existing = token.attrGet("class")
-        token.attrSet(
-            "class", f"{existing} {ANCHOR_CLASS}".strip() if existing else ANCHOR_CLASS
-        )
+        classes = []
+        if anchored:
+            token.attrSet("data-line-start", str(block.line_start))
+            token.attrSet("data-line-end", str(block.line_end))
+            classes.append(ANCHOR_CLASS)
+        if changed:
+            classes.append(CHANGED_CLASS)
+        if classes:
+            existing = token.attrGet("class")
+            token.attrSet("class", " ".join([existing, *classes] if existing else classes))
 
-    return md, tokens, tuple(blocks)
+    return md, tokens, blocks
+
+
+def _owns_change(
+    block: Block, blocks: tuple[Block, ...], changed_lines: frozenset[int]
+) -> bool:
+    """True when a changed line is ``block``'s own, not an anchored block's inside it."""
+    inner = {
+        line
+        for other in blocks
+        if other is not block
+        and block.line_start <= other.line_start
+        and other.line_end <= block.line_end
+        for line in range(other.line_start, other.line_end + 1)
+    }
+    lines = range(block.line_start, block.line_end + 1)
+    return any(line in changed_lines and line not in inner for line in lines)
 
 
 def render(content: str, *, parser: MarkdownIt | None = None) -> Rendered:
@@ -234,7 +265,11 @@ def _top_level_groups(tokens: list[Token]) -> list[list[Token]]:
 
 
 def render_blocks(
-    content: str, *, parser: MarkdownIt | None = None, anchored: bool = True
+    content: str,
+    *,
+    parser: MarkdownIt | None = None,
+    anchored: bool = True,
+    changed_lines: frozenset[int] = frozenset(),
 ) -> RenderedDocument:
     """Render each top-level block on its own, with its line range.
 
@@ -242,8 +277,9 @@ def render_blocks(
     rather than one concatenated string; the blocks are the same ones
     :func:`render` anchors. ``anchored=False`` leaves out the attributes that
     make a block selectable, for a version shown beside the one under review.
+    Every anchored block owning one of ``changed_lines`` is marked changed.
     """
-    md, tokens, _ = _prepare(content, parser, anchored=anchored)
+    md, tokens, _ = _prepare(content, parser, anchored=anchored, changed_lines=changed_lines)
     env = {"anchored": anchored}
 
     rendered: list[RenderedBlock] = []

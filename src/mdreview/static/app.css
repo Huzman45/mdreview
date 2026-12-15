@@ -704,10 +704,15 @@ li.mdr-block { list-style-position: outside; }
 
 .rdiff-body { min-width: 0; }
 
-.rdiff-changed .rdiff-old:not(:empty) { background: var(--removed); border-left-color: var(--danger); }
+.rdiff-changed .rdiff-old:not(:empty) { border-left-color: var(--danger); }
 .rdiff-changed .rdiff-old .rdiff-marker { color: var(--danger); }
-.rdiff-changed .rdiff-new:not(:empty) { background: var(--added); border-left-color: var(--ok); }
+.rdiff-changed .rdiff-new:not(:empty) { border-left-color: var(--ok); }
 .rdiff-changed .rdiff-new .rdiff-marker { color: var(--ok); }
+
+/* Washed per commentable block. :where() keeps these weaker than the hover and
+   selection styles, so a changed block still shows it is being commented on. */
+:where(.rdiff-old) .mdr-changed { background: var(--removed); box-shadow: -0.5rem 0 0 var(--removed), 0.5rem 0 0 var(--removed); }
+:where(.rdiff-new) .mdr-changed { background: var(--added); box-shadow: -0.5rem 0 0 var(--added), 0.5rem 0 0 var(--added); }
 
 /* -- index -------------------------------------------------------------- */
 

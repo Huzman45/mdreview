@@ -3,7 +3,8 @@
 Pure: content in, aligned pairs out, each side carrying rendered top-level
 blocks. A new block is unchanged only when its lines map one-for-one onto a
 single old block; everything between two unchanged blocks is one change, the
-old blocks beside the new ones that replaced them.
+old blocks beside the new ones that replaced them. Inside a change, only the
+blocks a reviewer can comment on that own a removed or added line are marked.
 
 Blocks are matched by line, not by content, so a moved block reads as a
 removal plus an addition. That is the honest rendering of what the line diff
@@ -45,9 +46,6 @@ class RenderedDiff:
 
 def compare(old: str, new: str) -> RenderedDiff:
     """Render both versions and align their blocks by the line diff."""
-    old_document = render.render_blocks(old, anchored=False)
-    new_document = render.render_blocks(new)
-
     old_lines = old.splitlines()
     new_lines = new.splitlines()
     matcher = SequenceMatcher(a=old_lines, b=new_lines, autojunk=False)
@@ -55,12 +53,15 @@ def compare(old: str, new: str) -> RenderedDiff:
     for match in matcher.get_matching_blocks():
         for offset in range(match.size):
             new_to_old[match.b + offset + 1] = match.a + offset + 1
-    matched = len(new_to_old)
+    added = frozenset(range(1, len(new_lines) + 1)) - new_to_old.keys()
+    removed = frozenset(range(1, len(old_lines) + 1)) - set(new_to_old.values())
 
+    old_document = render.render_blocks(old, anchored=False, changed_lines=removed)
+    new_document = render.render_blocks(new, changed_lines=added)
     return RenderedDiff(
         pairs=_align(old_document.blocks, new_document.blocks, new_to_old),
-        added=len(new_lines) - matched,
-        removed=len(old_lines) - matched,
+        added=len(added),
+        removed=len(removed),
         has_diagrams=old_document.has_diagrams or new_document.has_diagrams,
     )
 
