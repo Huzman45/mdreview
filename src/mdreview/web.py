@@ -331,8 +331,9 @@ def document_rendered_diff(
     """Version ``b`` under review, rendered beside version ``a``.
 
     The review page with the earlier version alongside: comments and the verdict
-    belong to ``b``, the only side that is anchored. Blocks are matched by line,
-    so a moved block reads as a removal plus an addition.
+    belong to ``b``, the only selectable side, while ``a``'s own comments sit
+    read-only in a margin beside it. Blocks are matched by line, so a moved
+    block reads as a removal plus an addition.
     """
     document = _require_document(conn, slug)
     old = _require_version(conn, document, a)
@@ -350,6 +351,7 @@ def document_rendered_diff(
             "view": "rendered_diff",
             "diff": comparison,
             "has_diagrams": comparison.has_diagrams,
+            "old_comments": store.list_comments(conn, old.id),
             "error": None,
             **_sidebar_context(conn, document, new),
         },

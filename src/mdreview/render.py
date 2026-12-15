@@ -131,11 +131,9 @@ def _anchored(original: Callable[..., str]) -> Callable[..., str]:
         inner = original(tokens, idx, options, env)
         token = tokens[idx]
         language = diagram_language(token)
-        anchored = token.map is not None and env.get("anchored", True)
-
-        classes = [ANCHOR_CLASS] if anchored else []
+        classes = [ANCHOR_CLASS] if env.get("selectable", True) else []
         attributes = ""
-        if anchored:
+        if token.map is not None:
             start, end = token.map
             attributes = f' data-line-start="{start + 1}" data-line-end="{end}"'
         if language is not None:
@@ -143,10 +141,11 @@ def _anchored(original: Callable[..., str]) -> Callable[..., str]:
             attributes += f' data-diagram="{language}"'
         if token.meta.get(CHANGED_CLASS):
             classes.append(CHANGED_CLASS)
-        if not classes:
+        if not classes and not attributes:
             return inner
 
-        return f'<div class="{" ".join(classes)}"{attributes}>{inner}</div>'
+        class_attribute = f' class="{" ".join(classes)}"' if classes else ""
+        return f"<div{class_attribute}{attributes}>{inner}</div>"
 
     return rule
 
@@ -181,7 +180,7 @@ def _prepare(
     content: str,
     parser: MarkdownIt | None,
     *,
-    anchored: bool = True,
+    selectable: bool = True,
     changed_lines: frozenset[int] = frozenset(),
 ) -> tuple[MarkdownIt, list[Token], tuple[Block, ...]]:
     md = parser or build_parser()
@@ -201,10 +200,10 @@ def _prepare(
             token.meta[CHANGED_CLASS] = changed
             continue
 
+        token.attrSet("data-line-start", str(block.line_start))
+        token.attrSet("data-line-end", str(block.line_end))
         classes = []
-        if anchored:
-            token.attrSet("data-line-start", str(block.line_start))
-            token.attrSet("data-line-end", str(block.line_end))
+        if selectable:
             classes.append(ANCHOR_CLASS)
         if changed:
             classes.append(CHANGED_CLASS)
@@ -268,19 +267,22 @@ def render_blocks(
     content: str,
     *,
     parser: MarkdownIt | None = None,
-    anchored: bool = True,
+    selectable: bool = True,
     changed_lines: frozenset[int] = frozenset(),
 ) -> RenderedDocument:
     """Render each top-level block on its own, with its line range.
 
     Views that interleave blocks from two versions need the HTML per block
     rather than one concatenated string; the blocks are the same ones
-    :func:`render` anchors. ``anchored=False`` leaves out the attributes that
-    make a block selectable, for a version shown beside the one under review.
+    :func:`render` anchors. ``selectable=False`` keeps the line ranges, so notes
+    can still be placed beside a block, but leaves out the class that lets a
+    reviewer select it, for a version shown beside the one under review.
     Every anchored block owning one of ``changed_lines`` is marked changed.
     """
-    md, tokens, _ = _prepare(content, parser, anchored=anchored, changed_lines=changed_lines)
-    env = {"anchored": anchored}
+    md, tokens, _ = _prepare(
+        content, parser, selectable=selectable, changed_lines=changed_lines
+    )
+    env = {"selectable": selectable}
 
     rendered: list[RenderedBlock] = []
     for group in _top_level_groups(tokens):

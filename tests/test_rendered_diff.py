@@ -109,12 +109,10 @@ def test_unchanged_blocks_are_never_marked() -> None:
     )
 
 
-def test_only_the_new_side_can_be_commented_on() -> None:
+def test_only_the_new_side_is_selectable_but_both_carry_lines() -> None:
     result = rendered_diff.compare("# A\n\nold\n", "# A\n\nnew\n")
     for pair in result.pairs:
-        assert all(
-            "mdr-block" not in html and "data-line-start" not in html for html in pair.old
-        )
+        assert all("mdr-block" not in html and "data-line-start" in html for html in pair.old)
         assert all("mdr-block" in html and "data-line-start" in html for html in pair.new)
 
 
@@ -124,9 +122,8 @@ def test_a_revised_diagram_keeps_both_renditions() -> None:
     result = rendered_diff.compare(old, new)
     assert result.has_diagrams
     (pair,) = result.pairs
-    assert pair.old[0].startswith(
-        '<div class="mdr-diagram mdr-changed" data-diagram="mermaid">'
-    )
+    assert pair.old[0].startswith('<div class="mdr-diagram mdr-changed" data-line-start="1"')
+    assert 'data-diagram="mermaid"' in pair.old[0]
     assert "A--&gt;B" in pair.old[0]
     assert "A--&gt;C" in pair.new[0]
 
@@ -203,6 +200,22 @@ def test_the_rendered_diff_reviews_the_newer_version(api: TestClient) -> None:
     assert 'hx-post="/d/plan/v/2/comments"' in page
     assert 'hx-post="/d/plan/v/2/decision"' in page
     assert "why new?" in page
+
+
+def test_the_older_versions_notes_sit_read_only_beside_it(api: TestClient) -> None:
+    api.post("/api/documents", json={"content": "# A\n\nkeep\n\nold\n", "source_name": "plan"})
+    api.post("/d/plan/v/1/comments", data={"line_start": 5, "line_end": 5, "body": "old point"})
+    api.post("/api/documents", json={"content": "# A\n\nkeep\n\nnew\n", "slug": "plan"})
+    page = api.get("/d/plan/diff/1/2/rendered").text
+    old_margin = page.split('class="margin margin-old"', 1)[1].split("</aside>", 1)[0]
+    assert "old point" in old_margin
+    assert "Edit" not in old_margin
+    assert "old point" not in page.split('id="sidebar"', 1)[1]
+
+
+def test_no_old_margin_when_the_older_version_has_no_notes(api: TestClient) -> None:
+    make_versions(api)
+    assert "margin-old" not in api.get("/d/plan/diff/1/2/rendered").text
 
 
 def test_a_superseded_pair_cannot_be_commented_on(api: TestClient) -> None:

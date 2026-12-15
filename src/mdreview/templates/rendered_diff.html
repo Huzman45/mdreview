@@ -31,12 +31,21 @@
     <p class="diff-empty">Nothing changed between version {{ old_version.n }} and {{ version.n }}.</p>
   {% endif %}
 
-  <div class="prose-wrap">
+  <div class="prose-wrap{{ ' rdiff-with-old-notes' if old_comments }}">
+    {% if old_comments %}
+      {# Read-only: notes on the earlier version, placed beside its column. #}
+      <aside class="margin margin-old" data-anchors=".rdiff-old [data-line-start]"
+             aria-label="Comments on version {{ old_version.n }}">
+        {% with can_edit=False %}
+          {% for c in old_comments %}{% include "_note.html" %}{% endfor %}
+        {% endwith %}
+      </aside>
+    {% endif %}
     {#
       Each side is render.py's HTML for whole top-level blocks. It is safe for
       the same reason document.html's body is: the renderer parses with
       html=False and filters link targets, so untrusted markup is emitted as
-      text. Only the new side is anchored, so only it can be commented on.
+      text. Only the new side is selectable, so only it can be commented on.
     #}
     <div class="prose rdiff" id="rendered">
       <div class="rdiff-pair rdiff-heads">

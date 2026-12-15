@@ -52,6 +52,11 @@ def live(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
     )
     base = f"http://127.0.0.1:{port}"
     httpx.post(
+        f"{base}/api/documents/plan/versions/1/comments",
+        json={"line_start": 5, "line_end": 5, "body": "reword this"},
+        timeout=10,
+    ).raise_for_status()
+    httpx.post(
         f"{base}/api/documents", json={"content": NEW, "slug": "plan"}, timeout=10
     ).raise_for_status()
 
@@ -113,3 +118,16 @@ def test_a_note_lands_beside_the_new_block(page) -> None:
     block_box = block.bounding_box()
     assert note_box and block_box
     assert abs(note_box["y"] - block_box["y"]) < 4, "the note is not level with its block"
+
+
+def test_the_older_versions_note_sits_beside_its_own_block(page) -> None:
+    note = page.locator(".margin-old .note", has_text="reword this")
+    block = page.locator(".rdiff-old p", has_text="Old wording")
+    note_box = note.bounding_box()
+    block_box = block.bounding_box()
+    assert note_box and block_box
+    assert abs(note_box["y"] - block_box["y"]) < 4, "the old note is not level with its block"
+    assert note_box["x"] < block_box["x"], "the old note is not left of the old column"
+
+    note.hover()
+    assert "referenced" in (block.get_attribute("class") or "")

@@ -381,7 +381,7 @@ body {
     0.5rem 0 0 var(--select),
     calc(-0.5rem - 2px) 0 0 var(--accent);
 }
-.mdr-block.referenced {
+.mdr-block.referenced, .rdiff-old .referenced {
   background: var(--refer);
   box-shadow: -0.5rem 0 0 var(--refer), 0.5rem 0 0 var(--refer);
 }
@@ -662,6 +662,11 @@ li.mdr-block { list-style-position: outside; }
    Unchanged blocks stand in both columns so the sides stay level. */
 .sheet-wide { max-width: 112rem; }
 
+/* The earlier version's notes, read-only, in a margin of their own beside it. */
+.rdiff-with-old-notes { grid-template-columns: 15rem minmax(0, 1fr) 15rem; }
+/* Outdated is the point of this margin, so it is not faded here. */
+.margin-old .note-outdated { opacity: 1; }
+
 .rdiff { margin-top: 0.5rem; }
 
 .rdiff-pair {
@@ -904,6 +909,8 @@ li.mdr-block { list-style-position: outside; }
   /* Too narrow for two columns: stack each pair, old above new, and show an
      unchanged block once. */
   .rdiff-pair { grid-template-columns: minmax(0, 1fr); }
+  .rdiff-with-old-notes { grid-template-columns: minmax(0, 1fr); }
+  .margin-old { order: 1; }
   .rdiff-heads, .rdiff-pair:not(.rdiff-changed) .rdiff-old, .rdiff-side:empty { display: none; }
 }
 
@@ -928,7 +935,7 @@ li.mdr-block { list-style-position: outside; }
       0.3rem 0 0 var(--select),
       calc(-0.3rem - 2px) 0 0 var(--accent);
   }
-  .mdr-block.referenced { box-shadow: -0.3rem 0 0 var(--refer), 0.3rem 0 0 var(--refer); }
+  .mdr-block.referenced, .rdiff-old .referenced { box-shadow: -0.3rem 0 0 var(--refer), 0.3rem 0 0 var(--refer); }
 
   /* iOS zooms the viewport when focusing an input under 16px. */
   .note-new textarea, .note-editor textarea, .verdict-note { font-size: 16px; }

@@ -23,8 +23,9 @@ from . import render
 class Pair:
     """One aligned row: the old version's blocks beside the new version's.
 
-    Only the new side is anchored, so it is the only side a reviewer can select
-    and comment on.
+    Only the new side is selectable, so it is the only side a reviewer can
+    comment on; the old side keeps its line ranges so its own notes can sit
+    beside it.
     """
 
     old: tuple[str, ...]
@@ -56,7 +57,7 @@ def compare(old: str, new: str) -> RenderedDiff:
     added = frozenset(range(1, len(new_lines) + 1)) - new_to_old.keys()
     removed = frozenset(range(1, len(old_lines) + 1)) - set(new_to_old.values())
 
-    old_document = render.render_blocks(old, anchored=False, changed_lines=removed)
+    old_document = render.render_blocks(old, selectable=False, changed_lines=removed)
     new_document = render.render_blocks(new, changed_lines=added)
     return RenderedDiff(
         pairs=_align(old_document.blocks, new_document.blocks, new_to_old),
