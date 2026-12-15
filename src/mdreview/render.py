@@ -123,24 +123,24 @@ def _anchored(original: Callable[..., str]) -> Callable[..., str]:
     than an empty space.
     """
 
-    def rule(tokens: list[Token], idx: int, options: object, env: object) -> str:
+    def rule(tokens: list[Token], idx: int, options: object, env: dict[str, object]) -> str:
         inner = original(tokens, idx, options, env)
         token = tokens[idx]
-        if token.map is None:
-            return inner
-        start, end = token.map
-
-        classes = ANCHOR_CLASS
-        marker = ""
         language = diagram_language(token)
-        if language is not None:
-            classes = f"{ANCHOR_CLASS} {DIAGRAM_CLASS}"
-            marker = f' data-diagram="{language}"'
+        anchored = token.map is not None and env.get("anchored", True)
+        if not anchored and language is None:
+            return inner
 
-        return (
-            f'<div class="{classes}" data-line-start="{start + 1}"'
-            f' data-line-end="{end}"{marker}>{inner}</div>'
-        )
+        classes = [ANCHOR_CLASS] if anchored else []
+        attributes = ""
+        if anchored:
+            start, end = token.map
+            attributes = f' data-line-start="{start + 1}" data-line-end="{end}"'
+        if language is not None:
+            classes.append(DIAGRAM_CLASS)
+            attributes += f' data-diagram="{language}"'
+
+        return f'<div class="{" ".join(classes)}"{attributes}>{inner}</div>'
 
     return rule
 
@@ -172,7 +172,7 @@ def _is_anchor(token: Token) -> bool:
 
 
 def _prepare(
-    content: str, parser: MarkdownIt | None
+    content: str, parser: MarkdownIt | None, *, anchored: bool = True
 ) -> tuple[MarkdownIt, list[Token], tuple[Block, ...]]:
     md = parser or build_parser()
     tokens = md.parse(content)
@@ -187,7 +187,7 @@ def _prepare(
 
         # Wrapped kinds are handled by their render rule, which reads token.map
         # directly. Setting attributes here would put them on the inner element.
-        if token.type in WRAPPED_ANCHORS:
+        if token.type in WRAPPED_ANCHORS or not anchored:
             continue
 
         token.attrSet("data-line-start", str(start + 1))
@@ -233,14 +233,18 @@ def _top_level_groups(tokens: list[Token]) -> list[list[Token]]:
     return groups
 
 
-def render_blocks(content: str, *, parser: MarkdownIt | None = None) -> RenderedDocument:
+def render_blocks(
+    content: str, *, parser: MarkdownIt | None = None, anchored: bool = True
+) -> RenderedDocument:
     """Render each top-level block on its own, with its line range.
 
     Views that interleave blocks from two versions need the HTML per block
     rather than one concatenated string; the blocks are the same ones
-    :func:`render` anchors.
+    :func:`render` anchors. ``anchored=False`` leaves out the attributes that
+    make a block selectable, for a version shown beside the one under review.
     """
-    md, tokens, _ = _prepare(content, parser)
+    md, tokens, _ = _prepare(content, parser, anchored=anchored)
+    env = {"anchored": anchored}
 
     rendered: list[RenderedBlock] = []
     for group in _top_level_groups(tokens):
@@ -249,7 +253,7 @@ def render_blocks(content: str, *, parser: MarkdownIt | None = None) -> Rendered
             continue
         start, end = token.map
         block = Block(line_start=start + 1, line_end=end, kind=token.type)
-        rendered.append(RenderedBlock(block, md.renderer.render(group, md.options, {})))
+        rendered.append(RenderedBlock(block, md.renderer.render(group, md.options, env)))
 
     has_diagrams = any(diagram_language(token) is not None for token in tokens)
     return RenderedDocument(blocks=tuple(rendered), has_diagrams=has_diagrams)

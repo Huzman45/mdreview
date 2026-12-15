@@ -26,7 +26,6 @@
   --refer: #f7eed6;     /* the block a note points at */
   --added: #e8efe1;
   --removed: #f7e3df;
-  --changed: #f8f0dd;
 
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, sans-serif;
@@ -62,7 +61,6 @@
   --refer: #382c17;
   --added: #1d2617;
   --removed: #2f1e1a;
-  --changed: #332a17;
 }
 
 * { box-sizing: border-box; }
@@ -686,33 +684,30 @@ li.mdr-block { list-style-position: outside; }
 
 .rdiff-heads span { padding-left: 1.6rem; }
 
-.rdiff-side { min-width: 0; }
-.rdiff-side:empty { background: var(--paper-2); }
-
-.rdiff-row {
+.rdiff-side {
   display: grid;
   grid-template-columns: 1.6rem minmax(0, 1fr);
-  border-left: 2px solid transparent;
+  min-width: 0;
   padding-right: 0.6rem;
+  border-left: 2px solid transparent;
 }
+
+.rdiff-side:empty { background: var(--paper-2); }
 
 .rdiff-marker {
   padding-top: 0.15rem;
   text-align: center;
   font-family: var(--mono);
   font-size: 0.8rem;
-  color: var(--ink-faint);
   user-select: none;
 }
 
 .rdiff-body { min-width: 0; }
 
-.rdiff-added { background: var(--added); border-left-color: var(--ok); }
-.rdiff-added .rdiff-marker { color: var(--ok); }
-.rdiff-removed { background: var(--removed); border-left-color: var(--danger); }
-.rdiff-removed .rdiff-marker { color: var(--danger); }
-.rdiff-changed { background: var(--changed); border-left-color: var(--warn); }
-.rdiff-changed .rdiff-marker { color: var(--warn); }
+.rdiff-changed .rdiff-old:not(:empty) { background: var(--removed); border-left-color: var(--danger); }
+.rdiff-changed .rdiff-old .rdiff-marker { color: var(--danger); }
+.rdiff-changed .rdiff-new:not(:empty) { background: var(--added); border-left-color: var(--ok); }
+.rdiff-changed .rdiff-new .rdiff-marker { color: var(--ok); }
 
 /* -- index -------------------------------------------------------------- */
 
@@ -904,7 +899,7 @@ li.mdr-block { list-style-position: outside; }
   /* Too narrow for two columns: stack each pair, old above new, and show an
      unchanged block once. */
   .rdiff-pair { grid-template-columns: minmax(0, 1fr); }
-  .rdiff-heads, .rdiff-pair-unchanged .rdiff-old, .rdiff-side:empty { display: none; }
+  .rdiff-heads, .rdiff-pair:not(.rdiff-changed) .rdiff-old, .rdiff-side:empty { display: none; }
 }
 
 @media (max-width: 40rem) {

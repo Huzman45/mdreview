@@ -15,7 +15,7 @@
   <script src="{{ prefix }}/static/app.js?v={{ asset_version }}" defer></script>
   {% if has_diagrams %}<script src="{{ prefix }}/static/diagrams.js?v={{ asset_version }}" defer></script>{% endif %}
   {% if view == "raw" %}<script src="{{ prefix }}/static/rawlines.js?v={{ asset_version }}" defer></script>{% endif %}
-  {% if view in ("rendered", "raw") %}<script src="{{ prefix }}/static/anchors.js?v={{ asset_version }}" defer></script>{% endif %}
+  {% if view in ("rendered", "raw", "rendered_diff") %}<script src="{{ prefix }}/static/anchors.js?v={{ asset_version }}" defer></script>{% endif %}
 </head>
 <body>
   {# The right-hand group lives here rather than in each page, so the status and

@@ -328,14 +328,16 @@ def document_diff(slug: str, a: int, b: int, request: Request, conn: Conn) -> HT
 def document_rendered_diff(
     slug: str, a: int, b: int, request: Request, conn: Conn
 ) -> HTMLResponse:
-    """The same changes, rendered side by side: what stood beside what replaced it.
+    """Version ``b`` under review, rendered beside version ``a``.
 
-    Read-only, like the line diff it sits beside. Blocks are matched by position
-    in the line diff, so a moved block reads as a removal plus an addition.
+    The review page with the earlier version alongside: comments and the verdict
+    belong to ``b``, the only side that is anchored. Blocks are matched by line,
+    so a moved block reads as a removal plus an addition.
     """
     document = _require_document(conn, slug)
     old = _require_version(conn, document, a)
     new = _require_version(conn, document, b)
+    versions = [v.n for v in store.list_versions(conn, document.id)]
 
     comparison = rendered_diff.compare(old.content, new.content)
     return templates.TemplateResponse(
@@ -344,10 +346,12 @@ def document_rendered_diff(
         {
             "document": document,
             "old_version": old,
-            "version": new,
-            "view": "diff",
+            "versions": versions,
+            "view": "rendered_diff",
             "diff": comparison,
             "has_diagrams": comparison.has_diagrams,
+            "error": None,
+            **_sidebar_context(conn, document, new),
         },
     )
 

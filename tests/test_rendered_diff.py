@@ -1,7 +1,7 @@
-"""The rendered diff pairs blocks by position in the line diff.
+"""The rendered diff aligns old blocks beside the new blocks that replaced them.
 
 A mis-pairing here shows the reviewer the wrong old block beside a change, so
-the mapping is tested directly rather than through the page.
+the alignment is tested directly rather than through the page.
 """
 
 from __future__ import annotations
@@ -22,46 +22,68 @@ def api(settings: Settings) -> Iterator[TestClient]:
         yield client
 
 
-def kinds(result: rendered_diff.RenderedDiff) -> list[str]:
-    return [row.kind.value for row in result.rows]
+def shape(result: rendered_diff.RenderedDiff) -> list[tuple[int, int, bool]]:
+    """Each pair as (old blocks, new blocks, changed)."""
+    return [(len(pair.old), len(pair.new), pair.changed) for pair in result.pairs]
 
 
-def test_an_unchanged_document_has_no_rows() -> None:
+def test_an_unchanged_document_pairs_every_block_with_itself() -> None:
     result = rendered_diff.compare("# A\n\nsame\n", "# A\n\nsame\n")
     assert result.is_empty
-    assert result.rows == ()
+    assert shape(result) == [(1, 1, False), (1, 1, False)]
 
 
-def test_a_revised_paragraph_reads_old_then_new() -> None:
-    result = rendered_diff.compare("# A\n\nkeep\n\nold words\n", "# A\n\nkeep\n\nnew words\n")
-    assert kinds(result) == ["unchanged", "unchanged", "removed", "changed"]
-    assert "old words" in result.rows[2].html
-    assert "new words" in result.rows[3].html
+def test_a_revised_paragraph_stands_beside_the_old_one() -> None:
+    result = rendered_diff.compare("# A\n\nold words\n", "# A\n\nnew words\n")
+    assert shape(result) == [(1, 1, False), (1, 1, True)]
+    assert "old words" in result.pairs[1].old[0]
+    assert "new words" in result.pairs[1].new[0]
 
 
-def test_an_inserted_paragraph_is_added() -> None:
-    result = rendered_diff.compare("# A\n", "# A\n\nadded words\n")
-    assert kinds(result) == ["unchanged", "added"]
-    assert "added words" in result.rows[1].html
+def test_an_inserted_paragraph_has_nothing_beside_it() -> None:
+    result = rendered_diff.compare("# A\n", "# A\n\nadded\n")
+    assert shape(result) == [(1, 1, False), (0, 1, True)]
 
 
-def test_a_removed_paragraph_is_shown_where_it_stood() -> None:
+def test_a_removed_paragraph_has_nothing_beside_it() -> None:
     result = rendered_diff.compare("# A\n\nbye\n\nkeep\n", "# A\n\nkeep\n")
-    assert kinds(result) == ["unchanged", "removed", "unchanged"]
-    assert "bye" in result.rows[1].html
+    assert shape(result) == [(1, 1, False), (1, 0, True), (1, 1, False)]
+    assert "bye" in result.pairs[1].old[0]
 
 
-def test_a_revised_heading_is_removed_then_changed() -> None:
-    result = rendered_diff.compare("# Old\n\ntext\n", "# New\n\ntext\n")
-    assert kinds(result) == ["removed", "changed", "unchanged"]
-    assert "Old" in result.rows[0].html
-    assert "New" in result.rows[1].html
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [("a\nb\nc\n", "a\nc\n"), ("a\n", "a\nb\n"), ("a\nb\n", "a\n")],
+    ids=["line deleted inside", "line added at end", "last line deleted"],
+)
+def test_a_paragraph_that_lost_or_gained_a_line_is_one_change(old: str, new: str) -> None:
+    assert shape(rendered_diff.compare(old, new)) == [(1, 1, True)]
 
 
-def test_a_revised_list_is_one_changed_block() -> None:
+def test_paragraphs_merged_into_one_stand_beside_it() -> None:
+    assert shape(rendered_diff.compare("a\n\nb\n", "a\nb\n")) == [(2, 1, True)]
+
+
+def test_a_run_of_changes_is_one_pair() -> None:
+    result = rendered_diff.compare("# A\n\none\n\ntwo\n", "# B\n\nuno\n\ndos\n")
+    assert shape(result) == [(3, 3, True)]
+
+
+def test_a_revised_list_is_one_change() -> None:
     result = rendered_diff.compare("- one\n- two\n", "- one\n- two changed\n")
-    assert kinds(result) == ["removed", "changed"]
-    assert "<ul>" in result.rows[1].html
+    assert shape(result) == [(1, 1, True)]
+    assert "<ul>" in result.pairs[0].new[0]
+
+
+def test_only_the_new_side_can_be_commented_on() -> None:
+    result = rendered_diff.compare("# A\n\nold\n", "# A\n\nnew\n")
+    for pair in result.pairs:
+        assert all(
+            "mdr-block" not in html and "data-line-start" not in html for html in pair.old
+        )
+        assert all(
+            'class="mdr-block"' in html and "data-line-start" in html for html in pair.new
+        )
 
 
 def test_a_revised_diagram_keeps_both_renditions() -> None:
@@ -69,49 +91,20 @@ def test_a_revised_diagram_keeps_both_renditions() -> None:
     new = "```mermaid\ngraph TD; A-->C\n```\n"
     result = rendered_diff.compare(old, new)
     assert result.has_diagrams
-    assert kinds(result) == ["removed", "changed"]
-    assert "A--&gt;B" in result.rows[0].html
-    assert "A--&gt;C" in result.rows[1].html
+    (pair,) = result.pairs
+    assert pair.old[0].startswith('<div class="mdr-diagram" data-diagram="mermaid">')
+    assert "A--&gt;B" in pair.old[0]
+    assert "A--&gt;C" in pair.new[0]
 
 
 def test_a_move_is_a_removal_plus_an_addition() -> None:
     result = rendered_diff.compare("one\n\ntwo\n", "two\n\none\n")
-    assert "added" in kinds(result)
-    assert "removed" in kinds(result)
-
-
-def sides(result: rendered_diff.RenderedDiff) -> list[tuple[list[str], list[str]]]:
-    return [
-        ([row.kind.value for row in pair.old], [row.kind.value for row in pair.new])
-        for pair in result.pairs
-    ]
-
-
-def test_a_revision_stands_beside_what_it_replaced() -> None:
-    result = rendered_diff.compare("# A\n\nold words\n\nkeep\n", "# A\n\nnew words\n\nkeep\n")
-    assert sides(result) == [
-        (["unchanged"], ["unchanged"]),
-        (["removed"], ["changed"]),
-        (["unchanged"], ["unchanged"]),
-    ]
-    assert [pair.unchanged for pair in result.pairs] == [True, False, True]
-
-
-def test_an_insertion_and_a_removal_leave_the_other_side_empty() -> None:
-    assert sides(rendered_diff.compare("# A\n", "# A\n\nadded\n"))[-1] == ([], ["added"])
-    assert sides(rendered_diff.compare("# A\n\nbye\n", "# A\n"))[-1] == (["removed"], [])
-
-
-def test_a_run_of_changes_is_one_pair() -> None:
-    result = rendered_diff.compare("# A\n\none\n\ntwo\n", "# B\n\nuno\n\ndos\n")
-    assert sides(result) == [
-        (["removed", "removed", "removed"], ["changed", "changed", "changed"]),
-    ]
+    assert sorted(shape(result)) == [(0, 1, True), (1, 0, True), (1, 1, False)]
 
 
 def test_markup_in_a_changed_block_stays_text() -> None:
     result = rendered_diff.compare("# A\n", "# A\n\n<script>alert(1)</script>\n")
-    html = result.rows[-1].html
+    html = result.pairs[-1].new[0]
     assert "<script>alert(1)</script>" not in html
     assert "&lt;script&gt;" in html
 
@@ -125,10 +118,8 @@ def test_the_rendered_diff_page_marks_changed_blocks(api: TestClient) -> None:
     make_versions(api)
     page = api.get("/d/plan/diff/1/2/rendered")
     assert page.status_code == 200
-    assert "rdiff-removed" in page.text
-    assert "rdiff-changed" in page.text
     changed = next(
-        pair for pair in page.text.split('class="rdiff-pair') if "rdiff-removed" in pair
+        pair for pair in page.text.split('class="rdiff-pair') if "rdiff-changed" in pair
     )
     old_side, new_side = changed.split('class="rdiff-side rdiff-new"')
     assert ">old</p>" in old_side
@@ -158,20 +149,31 @@ def test_a_non_adjacent_pair_compares_across_the_middle_version(api: TestClient)
     assert page.status_code == 200
     assert "Comparing version 1 with 3" in page.text
     assert "newer" in page.text
-    assert "rdiff-removed" in page.text
+    assert "rdiff-changed" in page.text
 
 
-def test_identical_versions_report_no_rendered_change(api: TestClient) -> None:
+def test_identical_versions_still_show_the_document(api: TestClient) -> None:
     api.post("/api/documents", json={"content": "# A\n", "source_name": "plan"})
     api.post("/api/documents/plan/versions/1/decision", json={"status": "approved"})
     api.post("/api/documents", json={"content": "# A\n", "slug": "plan"})
     page = api.get("/d/plan/diff/1/2/rendered").text
     assert "Nothing changed" in page
-    assert "rdiff-row" not in page
+    assert "rdiff-changed" not in page
+    assert 'class="mdr-block"' in page
 
 
-def test_rendered_diff_is_read_only(api: TestClient) -> None:
+def test_the_rendered_diff_reviews_the_newer_version(api: TestClient) -> None:
     make_versions(api)
+    api.post("/d/plan/v/2/comments", data={"line_start": 5, "line_end": 5, "body": "why new?"})
+    page = api.get("/d/plan/diff/1/2/rendered").text
+    assert 'hx-post="/d/plan/v/2/comments"' in page
+    assert 'hx-post="/d/plan/v/2/decision"' in page
+    assert "why new?" in page
+
+
+def test_a_superseded_pair_cannot_be_commented_on(api: TestClient) -> None:
+    make_versions(api)
+    api.post("/api/documents", json={"content": "# A\n\nkeep\n\nnewer\n", "slug": "plan"})
     page = api.get("/d/plan/diff/1/2/rendered").text
     assert "comment-panel" not in page
     assert "Request changes" not in page
