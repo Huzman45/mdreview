@@ -12,19 +12,7 @@
 
 {% block content %}
 <article class="sheet sheet-wide">
-  <div class="colophon">
-    <span>Comparing version {{ old_version.n }} with {{ version.n }}</span>
-    {% if not diff.is_empty %}
-      <span class="colophon-dot">·</span>
-      <span class="diffstat"><span class="added">+{{ diff.added }}</span> <span class="removed">−{{ diff.removed }}</span></span>
-    {% endif %}
-    <span class="colophon-links">
-      <a href="{{ prefix }}/d/{{ document.slug }}/v/{{ version.n }}">rendered</a>
-      <a href="{{ prefix }}/d/{{ document.slug }}/diff/{{ old_version.n }}/{{ version.n }}">changes</a>
-      <span class="current">rendered changes</span>
-    </span>
-  </div>
-
+  {% include "_colophon.html" %}
   {% include "_verdict.html" %}
 
   {% if diff.is_empty %}

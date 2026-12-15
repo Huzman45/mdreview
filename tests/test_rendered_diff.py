@@ -178,9 +178,20 @@ def test_a_non_adjacent_pair_compares_across_the_middle_version(api: TestClient)
     api.post("/api/documents", json={"content": "# A\n\nkeep\n\nnewer\n", "slug": "plan"})
     page = api.get("/d/plan/diff/1/3/rendered")
     assert page.status_code == 200
-    assert "Comparing version 1 with 3" in page.text
+    assert "compared with version 1" in page.text
     assert "newer" in page.text
     assert "rdiff-changed" in page.text
+
+
+def test_the_rendered_diff_has_the_review_pages_header(api: TestClient) -> None:
+    make_versions(api)
+    api.post("/api/documents", json={"content": "# A\n\nkeep\n\nnewer\n", "slug": "plan"})
+    page = api.get("/d/plan/diff/1/3/rendered").text
+    assert 'href="/d/plan/v/3/raw">source</a>' in page
+    assert 'href="/d/plan/diff/1/3">changes</a>' in page
+    assert '<span class="current">rendered changes</span>' in page
+    assert 'href="/d/plan/v/1">1</a>' in page
+    assert 'href="/d/plan/diff/1/2/rendered">2</a>' in page
 
 
 def test_identical_versions_still_show_the_document(api: TestClient) -> None:

@@ -1,11 +1,24 @@
 {# Variant A's colophon: metadata on the left, navigation as plain links on the
    right. Version switching lives here too rather than in a separate pill row —
-   the prototype has no nav row and adding one changes the page's character. #}
+   the prototype has no nav row and adding one changes the page's character.
+
+   The rendered changes view shares it: its version links stay in that view,
+   comparing each version with the one before, and its change links compare
+   against the version on its left rather than the previous one. #}
+{% set compare_from = old_version.n if view == "rendered_diff" else previous_version %}
 <div class="colophon">
   <span>Version {{ version.n }}{% if versions|length > 1 %} of {{ versions|length }}{% endif %}</span>
   {% if not is_latest %}<span class="colophon-dot">·</span><span>superseded</span>{% endif %}
   <span class="colophon-dot">·</span>
   <span>{{ comments|length }} comment{{ 's' if comments|length != 1 }}</span>
+
+  {% if view == "rendered_diff" %}
+    <span class="colophon-dot">·</span>
+    <span>compared with version {{ old_version.n }}</span>
+    {% if not diff.is_empty %}
+      <span class="diffstat"><span class="added">+{{ diff.added }}</span> <span class="removed">−{{ diff.removed }}</span></span>
+    {% endif %}
+  {% endif %}
 
   {% if document.session_tool or document.session_id %}
     <span class="colophon-dot">·</span>
@@ -22,6 +35,8 @@
       {% for n in versions %}
         {% if n == version.n %}
           <span class="current">{{ n }}</span>
+        {% elif view == "rendered_diff" and loop.previtem %}
+          <a href="{{ prefix }}/d/{{ document.slug }}/diff/{{ loop.previtem }}/{{ n }}/rendered">{{ n }}</a>
         {% else %}
           <a href="{{ prefix }}/d/{{ document.slug }}/v/{{ n }}{{ '/raw' if view == 'raw' }}">{{ n }}</a>
         {% endif %}
@@ -42,13 +57,17 @@
       <a href="{{ prefix }}/d/{{ document.slug }}/v/{{ version.n }}/raw">source</a>
     {% endif %}
 
-    {% if previous_version %}
+    {% if compare_from %}
       {% if view == "diff" %}
         <span class="current">changes</span>
       {% else %}
-        <a href="{{ prefix }}/d/{{ document.slug }}/diff/{{ previous_version }}/{{ version.n }}">changes</a>
+        <a href="{{ prefix }}/d/{{ document.slug }}/diff/{{ compare_from }}/{{ version.n }}">changes</a>
       {% endif %}
-      <a href="{{ prefix }}/d/{{ document.slug }}/diff/{{ previous_version }}/{{ version.n }}/rendered">rendered changes</a>
+      {% if view == "rendered_diff" %}
+        <span class="current">rendered changes</span>
+      {% else %}
+        <a href="{{ prefix }}/d/{{ document.slug }}/diff/{{ compare_from }}/{{ version.n }}/rendered">rendered changes</a>
+      {% endif %}
     {% endif %}
   </span>
 </div>

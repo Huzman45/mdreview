@@ -660,7 +660,7 @@ li.mdr-block { list-style-position: outside; }
 
 /* Rendered changes: the two versions side by side, touched blocks washed.
    Unchanged blocks stand in both columns so the sides stay level. */
-.sheet-wide { max-width: 112rem; }
+.sheet-wide { max-width: none; }
 
 /* The earlier version's notes, read-only, in a margin of their own beside it. */
 .rdiff-with-old-notes { grid-template-columns: 15rem minmax(0, 1fr) 15rem; }
